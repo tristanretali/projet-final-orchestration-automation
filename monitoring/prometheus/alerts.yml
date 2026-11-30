@@ -1,0 +1,22 @@
+# Alertes techniques. Les alertes de flux (taux de rejet, pipeline en retard)
+# seront ajoutées quand l'API exposera les métriques métier.
+groups:
+  - name: platform
+    rules:
+      - alert: PostgresDown
+        expr: pg_up == 0 or absent(pg_up)
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL indisponible"
+          description: "pg_up vaut 0 (ou l'exporter ne répond plus) depuis 1 minute."
+
+      - alert: ApiDown
+        expr: up{job="api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "API indisponible"
+          description: "La cible api est injoignable depuis 1 minute."
