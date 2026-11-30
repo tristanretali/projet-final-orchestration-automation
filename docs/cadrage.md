@@ -72,23 +72,24 @@ Les flèches indiquent le sens des données, sauf pour la collecte, les requête
 |---|---|---|---|
 | `postgres` | Instance unique : bases `sales` (métier) et `airflow` (métadonnées) | Terraform | aucun |
 | `postgres-exporter` | Métriques de PostgreSQL | Terraform | aucun |
-| `airflow-webserver` | Interface Airflow | Compose | 8080 |
+| `airflow-apiserver` | Interface Airflow et API d'exécution des tâches | Compose | 8080 |
 | `airflow-scheduler` | Planification et exécution des tâches | Compose | aucun |
+| `airflow-dag-processor` | Analyse des fichiers de DAG | Compose | aucun |
 | `api` | Consultation du CA et métriques métier | Compose | 8000 |
 | `statsd-exporter` | Conversion des métriques Airflow pour Prometheus | Compose | aucun |
 | `prometheus` | Collecte et règles d'alerte | Compose | 9090 |
 | `grafana` | Dashboard | Compose | 3000 |
 
-Un conteneur éphémère d'initialisation d'Airflow s'ajoutera à cette liste. Les noms des services Airflow dépendront de la version retenue.
+Un conteneur éphémère, `airflow-init`, prépare la base d'Airflow et crée le compte administrateur.
 
 Une seule instance PostgreSQL héberge deux bases distinctes : cela limite la consommation de mémoire et le nombre de services à exploiter, tout en séparant les données et les droits. En contrepartie, l'instance est un point de défaillance unique : si elle tombe, Airflow et l'accès aux données métier sont interrompus. Les deux bases partagent aussi les mêmes ressources.
 
 ### 2.4 Répartition entre Terraform et Docker Compose
 
-- **Terraform** gère le socle, qui change rarement et porte les données : le réseau, le volume PostgreSQL. Il couvre ainsi le minimum demandé (un réseau, un volume, deux conteneurs).
+- **Terraform** gère le socle, qui change rarement et porte les données : le réseau, le volume PostgreSQL, `postgres` et `postgres-exporter`. Il couvre ainsi le minimum demandé (un réseau, un volume, deux conteneurs).
 - **Docker Compose** gère les applications, redéployées souvent.
 - **Aucune ressource n'est gérée deux fois :** Compose déclare le réseau de Terraform comme `external` et s'y connecte sans le gérer.
-- **Ordre de démarrage :** `terraform apply`, puis `docker compose up`, enchaînés par un script unique. À l'arrêt, l'ordre est inversé.
+- **Ordre de démarrage :** `terraform apply`, qui attend que PostgreSQL soit prêt, puis `docker compose up`. Ces commandes sont lancées manuellement, dans l'ordre documenté par le README. À l'arrêt, l'ordre est inversé.
 
 Cette séparation se transpose au cloud : le socle correspondrait à un réseau et à une base managée, les applications à un déploiement distinct.
 
@@ -106,9 +107,9 @@ flowchart LR
 - **Parallélisme :** les deux agrégations sont indépendantes.
 - **Planification :** toutes les 10 minutes pour la démonstration. En production, une exécution quotidienne après l'arrivée des fichiers suffirait. Une exécution sans nouveau fichier est enregistrée comme réussie.
 - **Nettoyage :** `clean_transform` écarte les lignes invalides vers une table de rejets, avec le motif, et enregistre les compteurs.
-- **Contrôle de qualité :** `quality_check` échoue si le taux de rejet dépasse 5 %, ou si les données nettoyées contiennent encore des doublons, des valeurs critiques manquantes ou des valeurs hors plage. Les données ne sont alors pas publiées.
-- **Reprises :** 2 reprises espacées d'une minute pour les erreurs transitoires, aucune sur `quality_check`, dont l'échec sur un même lot est déterministe.
-- **Échecs :** un callback journalise l'incident et l'enregistre en base si celle-ci est disponible. Les fichiers d'un lot refusé sont marqués comme tels et ne sont pas repris automatiquement.
+- **Contrôle de qualité :** le taux de rejet est contrôlé **fichier par fichier**, pour qu'un fichier corrompu ne soit pas dilué parmi des fichiers sains. `quality_check` échoue si le taux d'un fichier dépasse 5 %, ou si les données nettoyées contiennent encore des doublons, des valeurs critiques manquantes ou des valeurs hors plage. L'exécution ne publie alors aucune donnée.
+- **Reprises :** 2 reprises espacées d'une minute pour les erreurs transitoires, aucune après une non-conformité, car le même contenu donnerait le même résultat.
+- **Échecs :** un callback journalise l'incident et l'enregistre en base si celle-ci est disponible. Seuls les fichiers fautifs (non conformes ou mal structurés) sont marqués comme refusés et ne sont pas repris automatiquement. Les fichiers sains sont repris à l'exécution suivante.
 - **Idempotence :** la clé unique des ventes et le recalcul des agrégats par date évitent les doublons.
 - **Traçabilité :** chaque vente conserve son fichier source, l'identifiant d'exécution et sa date de chargement.
 
@@ -139,7 +140,7 @@ Ces durées sont des propositions. Le mécanisme de purge reste à définir.
 
 | Alerte prévue | Condition envisagée | Incident de test |
 |---|---|---|
-| Taux de rejet élevé (flux) | Plus de 5 % sur le dernier lot traité | Déposer un lot corrompu |
+| Fichier refusé (flux) | Au moins un fichier refusé récemment | Déposer un fichier corrompu |
 | Pipeline en retard (flux) | Aucune exécution réussie depuis 30 minutes | Arrêter le scheduler |
 | API indisponible | Cible `api` injoignable pendant 1 minute | Arrêter l'API |
 | PostgreSQL indisponible | `pg_up` à 0 pendant 1 minute | Arrêter `postgres` |
@@ -159,7 +160,7 @@ La sauvegarde portera sur la base `sales` et sera stockée hors du volume Postgr
 |---|---|
 | Chargement par `COPY` au lieu d'insertions ligne par ligne | Durée de `load_staging` sur un même lot, médiane de plusieurs exécutions |
 | Index sur les ventes (date, magasin) | `EXPLAIN ANALYZE` d'un recalcul filtré, avant et après |
-| Déploiement par un script unique (efficacité opérationnelle) | Nombre d'étapes manuelles et durée du déploiement |
+| Initialisation automatique des bases, des tables et d'Airflow (efficacité opérationnelle) | Nombre d'étapes manuelles avec et sans automatisation |
 
 Le gain n'est pas acquis, en particulier pour l'index sur ce volume : seuls les résultats mesurés seront retenus.
 
@@ -168,7 +169,7 @@ Le gain n'est pas acquis, en particulier pour l'index sur ce volume : seuls les 
 | # | Risque | Probabilité | Impact | Parade |
 |---|---|---|---|---|
 | R1 | Mémoire insuffisante, Airflow instable | Élevée | Élevé | Allouer si possible 6 Go à Docker (4 Go au minimum), fixer des limites, mesurer la consommation tôt |
-| R2 | Compose démarre avant que le socle Terraform soit prêt, ce qui bloque Airflow (`depends_on` ne couvre pas les conteneurs de Terraform) | Moyenne | Élevé | Script unique, healthchecks, attente de l'état sain par Terraform |
+| R2 | Compose démarre avant que le socle Terraform soit prêt, ce qui bloque Airflow (`depends_on` ne couvre pas les conteneurs de Terraform) | Moyenne | Élevé | Healthchecks, attente de l'état sain par Terraform, ordre des commandes documenté dans le README |
 | R3 | Le provider Docker ne trouve pas le socket, dont le chemin varie selon la machine | Moyenne | Moyen | Rendre l'adresse configurable par une variable, tester sur les deux postes |
 | R4 | Secrets exposés dans Git, le zip ou le `.tfstate`, qui les contient en clair | Moyenne | Élevé | `.gitignore` dès le départ, contrôle du contenu du zip |
 | R5 | `terraform destroy` supprime le volume PostgreSQL, donc les deux bases | Moyenne | Élevé | Sauvegarder hors du volume avant tout `destroy`, avertir dans le README |
