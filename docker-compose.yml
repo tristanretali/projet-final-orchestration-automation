@@ -103,13 +103,32 @@ services:
         condition: service_completed_successfully
 
   # -------------------------------------------------------------------------
-  # API de consultation (FastAPI) : à activer quand api/ sera écrit
+  # API de consultation (FastAPI)
   # -------------------------------------------------------------------------
-  # api:
-  #   build: ./api
-  #   restart: unless-stopped
-  #   ports:
-  #     - "127.0.0.1:${API_PORT:-8000}:8000"
+  api:
+    build: ./api
+    image: sales-platform-api:1.0.0
+    restart: unless-stopped
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: sales
+      # Provisoire : même compte que l'ETL, tant que le rôle en lecture seule
+      # n'est pas créé.
+      DB_USER: ${ETL_DB_USER:?}
+      DB_PASSWORD: ${ETL_DB_PASSWORD:?}
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 256m
 
   # -------------------------------------------------------------------------
   # Supervision

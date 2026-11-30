@@ -1,4 +1,3 @@
--- Schéma de la base métier "sales".
 \set ON_ERROR_STOP on
 \connect sales
 
@@ -9,10 +8,6 @@ CREATE SCHEMA staging;  -- zone tampon
 CREATE SCHEMA core;     -- ventes validées et rejets
 CREATE SCHEMA mart;     -- agrégats exposés par l'API
 CREATE SCHEMA ops;      -- suivi des exécutions et des fichiers
-
--- ---------------------------------------------------------------------------
--- Référentiel
--- ---------------------------------------------------------------------------
 
 CREATE TABLE ref.stores (
     store_id text PRIMARY KEY,
@@ -32,12 +27,8 @@ INSERT INTO ref.stores (store_id, name) VALUES
     ('S009', 'Magasin 09'),
     ('S010', 'Magasin 10');
 
--- ---------------------------------------------------------------------------
--- Suivi des exécutions et des fichiers
--- ---------------------------------------------------------------------------
-
 CREATE TABLE ops.pipeline_runs (
-    run_id        text        PRIMARY KEY,  -- identifiant d'exécution Airflow
+    run_id        text        PRIMARY KEY,
     status        text        NOT NULL DEFAULT 'running'
                   CHECK (status IN ('running', 'success', 'failed')),
     started_at    timestamptz NOT NULL DEFAULT now(),
@@ -63,10 +54,6 @@ CREATE TABLE ops.ingested_files (
     processed_at    timestamptz,
     PRIMARY KEY (file_name, checksum_sha256)
 );
-
--- ---------------------------------------------------------------------------
--- Zone tampon
--- ---------------------------------------------------------------------------
 
 -- Tout est en texte et sans contrainte : une valeur invalide doit pouvoir être
 -- chargée pour être ensuite rejetée avec son motif.
@@ -98,10 +85,6 @@ CREATE TABLE staging.sales_clean (
     quantity    integer,
     unit_price  numeric(12, 2)
 );
-
--- ---------------------------------------------------------------------------
--- Ventes validées et rejets
--- ---------------------------------------------------------------------------
 
 -- Les contraintes constituent un dernier filet de sécurité après quality_check.
 -- La règle "date non future" dépend de l'heure courante : elle reste dans le
@@ -141,10 +124,6 @@ CREATE TABLE core.sales_rejects (
     -- Une reprise de la même exécution ne doit pas dupliquer les rejets.
     UNIQUE (run_id, source_file, source_line)
 );
-
--- ---------------------------------------------------------------------------
--- Agrégats
--- ---------------------------------------------------------------------------
 
 CREATE TABLE mart.daily_store_revenue (
     sale_date     date           NOT NULL,

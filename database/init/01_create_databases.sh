@@ -1,10 +1,5 @@
 #!/bin/bash
-# Crée les bases de l'instance PostgreSQL unique et le rôle d'Airflow.
-#
-# À monter dans /docker-entrypoint-initdb.d. L'image officielle n'exécute ces
-# scripts que si le répertoire de données est vide.
-#
-# Variable requise : AIRFLOW_DB_PASSWORD
+# Exécuté par l'image PostgreSQL uniquement si le répertoire de données est vide.
 set -euo pipefail
 
 : "${AIRFLOW_DB_PASSWORD:?La variable AIRFLOW_DB_PASSWORD est obligatoire}"

@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Générateur de ventes fictives pour un réseau de magasins.
-
-Produit un fichier CSV par magasin et par jour, avec des anomalies injectées
-volontairement. Aucune donnée personnelle n'est générée.
-
-Exemples (depuis la racine du projet) :
-    python3 data/generate_sales.py                       # 7 jours, profil normal
-    python3 data/generate_sales.py --days 1 --profile corrupted
-
-À paramètres identiques (dont --end-date et --seed), les fichiers produits sont
-identiques. Un fichier existant de même nom est remplacé.
-"""
 
 import argparse
 import csv
@@ -36,7 +24,6 @@ UNKNOWN_STORE_ID = "S999"
 PRODUCT_COUNT = 200
 CATALOG_SEED = "catalog"  # indépendant de --seed : les prix restent stables
 
-# Part de lignes invalides dans chaque fichier.
 PROFILES = {
     "normal": 0.015,
     "corrupted": 0.20,
@@ -56,7 +43,6 @@ MAX_LINES_PER_TICKET = 6
 
 
 def build_catalog():
-    """Retourne le catalogue fictif : {product_id: prix unitaire}."""
     rng = random.Random(CATALOG_SEED)
     return {
         f"P{number:04d}": f"{rng.randint(50, 15000) / 100:.2f}"
@@ -65,7 +51,6 @@ def build_catalog():
 
 
 def build_valid_rows(rng, catalog, store_id, day, count):
-    """Construit exactement `count` lignes valides, regroupées en tickets."""
     ticket_sizes = []
     remaining = count
     while remaining > 0:
@@ -99,7 +84,6 @@ def build_valid_rows(rng, catalog, store_id, day, count):
 
 
 def corrupt_row(rng, row, anomaly):
-    """Rend une ligne invalide en violant une règle du cadrage."""
     if anomaly == "missing_value":
         row[rng.choice(COLUMNS)] = ""
     elif anomaly == "out_of_range":
@@ -124,11 +108,8 @@ def corrupt_row(rng, row, anomaly):
 
 
 def build_file_rows(rng, catalog, store_id, day, total, rate):
-    """Retourne (lignes, compteur d'anomalies) pour un fichier de `total` lignes.
-
-    Chaque anomalie produit exactement une ligne à rejeter. Pour un doublon,
-    c'est la copie : l'original reste valide.
-    """
+    # Chaque anomalie produit exactement une ligne à rejeter. Pour un doublon,
+    # c'est la copie : l'original reste valide.
     invalid_count = round(total * rate)
     anomalies = [ANOMALIES[i % len(ANOMALIES)] for i in range(invalid_count)]
     duplicate_count = anomalies.count("duplicate")
@@ -145,7 +126,6 @@ def build_file_rows(rng, catalog, store_id, day, total, rate):
             corrupt_row(rng, rows[index], anomaly)
 
     # Insertion en partant de la fin pour ne pas décaler les index restants.
-    # La copie est toujours placée après son original.
     for index in sorted(duplicate_sources, reverse=True):
         copy = dict(rows[index])
         rows.insert(rng.randint(index + 1, len(rows)), copy)
@@ -154,7 +134,7 @@ def build_file_rows(rng, catalog, store_id, day, total, rate):
 
 
 def write_csv(path, rows):
-    """Écrit le fichier puis le renomme, pour qu'il n'apparaisse que complet."""
+    # Écriture puis renommage : le DAG ne voit jamais un CSV incomplet.
     temporary = path.with_name(path.name + ".tmp")
     with temporary.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=COLUMNS, lineterminator="\n")
