@@ -190,13 +190,3 @@ Le gain n'est pas acquis, en particulier pour l'index sur ce volume : seuls les 
 | Jour 5, après-midi | DAG de bout en bout, contrôle de qualité, API | Terraform, intégration avec Compose | Test d'intégration | Une donnée va du CSV à l'API |
 | Jour 6, matin | Métriques métier, optimisation, rôles SQL | Prometheus, Grafana, alertes, sauvegarde et restauration | Audit, corrections, tests d'incident | Alertes et restauration prouvées |
 | Jour 6, après-midi | Rapport : sections 3 et 7 | Rapport : sections 4 et 5 | Sections 1, 2, 6, 8 et 9, README, test depuis zéro, zip | Livrable vérifié |
-
-Chaque membre relit le travail de l'autre et doit pouvoir expliquer tous les fichiers rendus. Les captures et les commandes sont conservées au fil de l'eau. Le tableau de répartition du rapport reflétera le travail réellement effectué.
-
-## 5. Points à faire valider avant de coder
-
-1. Le cas d'usage A, avec les données et le périmètre décrits.
-2. L'instance PostgreSQL unique à deux bases, et la répartition entre Terraform (socle de données) et Docker Compose (applications).
-3. La planification toutes les 10 minutes pour la démonstration.
-4. L'exposition des métriques métier par l'API à partir de la table de suivi.
-5. Le seuil de rejet de 5 % et les cibles provisoires de RPO (24 h) et de RTO (15 min).
