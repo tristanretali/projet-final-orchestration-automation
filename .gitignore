@@ -1,0 +1,19 @@
+# Secrets
+.env
+
+# Données générées (seul le générateur est versionné)
+data/incoming/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+
+# Python
+__pycache__/
+.venv/
+venv/
+
+# Système
+.DS_Store
