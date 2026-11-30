@@ -1,0 +1,5 @@
+# Les scripts exécutés dans les conteneurs Linux doivent garder des fins de
+# ligne LF, même après un checkout sous Windows (core.autocrlf=true).
+*.sh  text eol=lf
+*.sql text eol=lf
+*.py  text eol=lf
